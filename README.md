@@ -1,93 +1,66 @@
-# RNM
+# Autonomous Needle Insertion
 
+A Franka Emika Panda with an eye-in-hand Azure Kinect scans a skeleton phantom, finds a hidden target inside it, and plans a collision-checked needle path to that target. The whole chain runs as one modular ROS 2 Humble system and was demonstrated on the real robot.
 
+This was a group project (team of five) at Hamburg University of Technology (TUHH), in the course "Robotics and Navigation in Medicine". It is a functional prototype, not a clinical system (see [Limits](#limits)).
 
-## Getting started
+<p align="center">
+  <img src="docs/images/robot-and-phantom.jpg" alt="Franka Panda with a needle tool above the skeleton phantom" height="420">
+</p>
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## What it does
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+The target is not visible in the depth data, so it is carried over from a model. A high-resolution STL of the skeleton, with the target marked on it, is registered to the point cloud the robot scans of the real phantom. That gives the target position in the robot base frame, and entry points on the surface are ranked by clearance and insertion constraints.
 
-## Add your files
+| Step | What happens |
+| --- | --- |
+| 1. Calibrate | Azure Kinect RGB and depth cameras, then the camera pose on the robot hand (hand-eye) |
+| 2. Scan | The arm moves the camera through scan poses and captures settled point clouds |
+| 3. Reconstruct | Clouds are stitched into one scan in the robot base frame (`panda_link0`) |
+| 4. Register | The STL model is aligned to the scan: PCA initialization, then trimmed point-to-point ICP |
+| 5. Localize | The target is read off the registered model, in robot coordinates |
+| 6. Plan entry | Candidate entry points on the surface are filtered and ranked by clearance and insertion constraints |
+| 7. Plan path | Inverse kinematics along the insertion line, then quintic joint trajectories within velocity, acceleration and jerk limits |
+| 8. Execute | The approach and the insertion can be sent as separate phases, so insertion does not start until the approach is verified |
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+<p align="center">
+  <img src="docs/images/registered-skeleton.jpg" alt="STL model (orange) registered onto the scanned point cloud" width="48%">
+  <img src="docs/images/target-and-entry.jpg" alt="Localized target and needle-entry candidates in the scanned point cloud" width="48%">
+</p>
+<p align="center"><em>Left: the STL model registered to the scan. Right: the localized target and the needle-entry candidates.</em></p>
 
-```
-cd existing_repo
-git remote add origin https://collaborating.tuhh.de/chr1076/RNM.git
-git branch -M main
-git push -uf origin main
-```
+## My part and the team's
 
-## Integrate with your tools
+I worked on the perception and planning half of the pipeline:
 
-* [Set up project integrations](https://collaborating.tuhh.de/chr1076/RNM/-/settings/integrations)
+- RGB-D camera calibration of the Azure Kinect (reprojection error 0.15 px for RGB, 0.53 px for depth)
+- Multi-view point-cloud reconstruction in the robot base frame
+- Registration of the high-resolution STL model to the scan (PCA initialization and trimmed ICP)
+- Target localization and needle-entry planning
 
-## Collaborate with your team
+The other team members built hand-eye calibration, automated scanning, inverse kinematics and path generation, and joint-trajectory execution on the robot.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+## Results
 
-## Test and Deploy
+One reference run on the phantom:
 
-Use the built-in continuous integration in GitLab.
+| Quantity | Result |
+| --- | --- |
+| RGB / depth calibration error | 0.153 px / 0.530 px |
+| Target distance to nearest scan point | 4.1 mm |
+| Valid insertion candidates | 286 |
+| Selected path | 159.4 mm long, 40.1° elevation |
+| Clearance along the selected path | 5.8 mm minimum, 29.2 mm mean |
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+## Limits
 
-***
+- Needle-tip placement accuracy was not measured. The numbers above show that each stage is geometrically consistent, not how close the needle lands to the target.
+- Registration needs enough overlap between the scan and the reference STL, and ICP is sensitive to a poor starting alignment.
+- The robot collision checks are lightweight and do not replace a full collision model of the arm and its surroundings.
 
-# Editing this README
+## Repository
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+- [`rnm-workspace-main/`](rnm-workspace-main/README.md): the ROS 2 Humble workspace. Its README covers the packages, the Docker and devcontainer setups, and how to run each stage.
+- [`rnm-workspace-main/docs/rnm_calibration_mapping_report.md`](rnm-workspace-main/docs/rnm_calibration_mapping_report.md): the calibration and mapping concepts in more depth.
 
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Stack: ROS 2 Humble, Python, Franka Emika Panda, Azure Kinect, point clouds, ICP registration, quintic trajectories.
